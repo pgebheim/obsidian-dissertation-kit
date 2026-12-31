@@ -238,8 +238,14 @@ local function lookup(map, target)
 end
 
 --- The file an embed's target names, or nil where it names none of ours.
+--- (Dissertation Kit: also tried trimmed, and with or without ".md", for a link
+--- pandoc reads a little differently from how Obsidian reported it.)
 local function resolve(target)
-  return lookup(targets, target)
+  local found = lookup(targets, target)
+  if found then return found end
+  local trimmed = decode(target):gsub('\194\160', ' '):gsub('^%s+', ''):gsub('%s+$', '')
+  local bare = trimmed:gsub('%.md$', '')
+  return lookup(targets, trimmed) or lookup(targets, bare) or lookup(targets, bare .. '.md')
 end
 
 --- Whether a path names a scheme — a link to an app rather than to a file.
@@ -862,6 +868,12 @@ expand = function(blocks, seen, depth, anchor)
   for _, block in ipairs(blocks) do
     local target = embed_target(block)
     local embedded = target and blocks_of(target, seen, depth, anchor)
+    -- (Dissertation Kit) Say which embed of a note could not be written in, for the preview to show.
+    local name = target and decode(target):lower():gsub('#.*$', '')
+    if name and not embedded and not target:find('#%^') and (name:match('%.md$') or not name:match('%.%w+$')) then
+      local bytes = decode(target):gsub('[^\32-\126]', function(c) return string.format('<%02X>', c:byte()) end)
+      io.stderr:write('dissertation-kit: embed not written in: ', bytes, '\n')
+    end
     if embedded then
       for _, embedded_block in ipairs(embedded) do
         out[#out + 1] = embedded_block

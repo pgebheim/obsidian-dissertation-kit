@@ -12,3 +12,8 @@ so Dissertation Kit works without Pandoc GUI installed:
 | `figures.lua`, `table-styles.lua` | (Word) figure and table styling |
 
 To update: copy the same files from a newer Pandoc GUI's `pandoc/filters` folder.
+
+Changed here: `embeds.lua` matches an embed more tolerantly (trimmed, with or
+without `.md`, a non-breaking space as a space) and writes each embed it could
+not write in to stderr, as `dissertation-kit: embed not written in: …`, for the
+preview to show.

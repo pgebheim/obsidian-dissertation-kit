@@ -432,14 +432,26 @@ class DissertationKit extends Plugin {
   // Every embed in the paper, however deep: the lines of Pandoc GUI's embeds
   // file, and the notes the preview depends on.
   collect(file) {
-    const lines = new Map(), deps = new Set([file.path]), dirs = new Set(), targets = new Map();
+    const lines = new Map(), deps = new Set([file.path]), dirs = new Set(), targets = new Map(), missing = [];
     const walk = (f, depth, chain) => {
       if (depth > MAX_DEPTH) return;
       for (const e of this.embedsOf(f)) {
         const t = this.embedTarget(e, f);
-        if (!t || t.extension !== "md") continue;
+        if (!t) {
+          // Not a file Obsidian knows: it would come out as a broken image.
+          if (!/\.(png|jpe?g|gif|svg|webp|bmp|tiff?|pdf)$/i.test(e.link.split("#")[0])) missing.push(`![[${e.link}]]  in ${f.basename}: Obsidian can't find this note`);
+          continue;
+        }
+        if (t.extension !== "md") continue;
         const abs = this.abs(t.path);
-        lines.set(e.link, abs);
+        // The link as Obsidian reports it, and as the note wrote it, in both
+        // Unicode forms (macOS file names are often decomposed): the filter
+        // matches on the text pandoc reads, which must be one of these.
+        const written = String(e.original || "").replace(/^!\[\[/, "").replace(/\]\]$/, "").split(/\\?\|/)[0];
+        for (const k of [e.link, written]) {
+          if (!k) continue;
+          for (const v of [k, k.trim(), k.normalize("NFC"), k.normalize("NFD")]) lines.set(v, abs);
+        }
         targets.set(t.path, abs);
         deps.add(t.path);
         dirs.add(path.dirname(abs));
@@ -447,7 +459,7 @@ class DissertationKit extends Plugin {
       }
     };
     walk(file, 0, new Set([file.path]));
-    return { lines, deps, dirs, targets };
+    return { lines, deps, dirs, targets, missing };
   }
 
   // ---------------------------------------------------------------- render
@@ -459,7 +471,7 @@ class DissertationKit extends Plugin {
     const guiDir = this.guiFilters();
     if (!guiDir) throw new Error("The plugin's pandoc-gui folder is missing (its embed filter brings the notes into the paper). Reinstall Dissertation Kit.");
     const vault = this.vaultDir(), kit = this.kitDir();
-    const { lines, deps, dirs, targets } = this.collect(file);
+    const { lines, deps, dirs, targets, missing } = this.collect(file);
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dissertation-kit-"));
 
     // The embed filter reads copies of the notes, each marked where it starts
@@ -504,11 +516,19 @@ class DissertationKit extends Plugin {
       OBSIDIAN_EMBEDS_FILE: escape(embedsFile),
       PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || ""}`,
     });
-    return { tmp, ids, deps, abs, kit, guiDir, head, embeds, cites, env };
+    return { tmp, ids, deps, abs, kit, guiDir, head, embeds, cites, env, missing };
   }
 
   pandoc(args, p) {
     return run(this.settings.pandocPath || "pandoc", args, { cwd: path.dirname(p.abs), env: p.env })
+      .then((res) => {
+        // Embeds the filter could not write in (embeds.lua says which).
+        for (const m of res.stderr.matchAll(/^dissertation-kit: embed not written in: (.*)$/gm)) {
+          const line = `![[${m[1]}]]  Obsidian finds this note, but the preview couldn't read it in`;
+          if (p.missing && !p.missing.some((x) => x.startsWith(`![[${m[1]}]]`))) p.missing.push(line);
+        }
+        return res;
+      })
       .catch((err) => {
         throw new Error(err.code === "ENOENT"
           ? "pandoc was not found. Install it (brew install pandoc), or set its path in the plugin's settings."
@@ -534,8 +554,9 @@ class DissertationKit extends Plugin {
     let p;
     try {
       p = this.prepare(file);
-      if (mode === "pages") return Object.assign(await this.renderPages(file, p), { deps: p.deps, ms: Date.now() - started });
-      return Object.assign(await this.renderFlow(file, p), { deps: p.deps, ms: Date.now() - started });
+      const extra = { deps: p.deps, missing: p.missing, ms: Date.now() - started };
+      if (mode === "pages") return Object.assign(await this.renderPages(file, p), extra, { ms: Date.now() - started });
+      return Object.assign(await this.renderFlow(file, p), extra, { ms: Date.now() - started });
     } catch (e) {
       return { error: e.message, deps: p && p.deps };
     } finally {
@@ -878,7 +899,11 @@ class PreviewView extends ItemView {
       this.errorEl.setText(result.error.trim());
       this.errorEl.show();
     } else {
-      this.errorEl.hide();
+      if (result.missing && result.missing.length) {
+        // Shown above the paper, which is drawn all the same.
+        this.errorEl.setText("Some embedded notes are left out of the preview:\n" + result.missing.map((m) => "  " + m).join("\n"));
+        this.errorEl.show();
+      } else this.errorEl.hide();
       if (this.shown !== file.path && !this.jumpTo) this.jumpTo = this.app.workspace.getActiveFile();
       this.anchors = result.anchors || new Map();
       this.shown = file.path;
