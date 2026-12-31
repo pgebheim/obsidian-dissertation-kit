@@ -1,0 +1,5 @@
+# html-style.yaml — settings for the HTML export and the preview.
+#
+# Read with --metadata-file, so the compile note's own frontmatter wins.
+# lang lets the browser hyphenate justified text, as Typst does in the PDF.
+lang: en-US

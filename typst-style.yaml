@@ -1,0 +1,16 @@
+# typst-style.yaml — page settings for the PDF (Typst) export.
+#
+# Read with --metadata-file, so the compile note's own frontmatter wins:
+# set any of these there to change them for one paper.
+#
+# Line spacing: Typst's gap between lines is linestretch × 0.65em. 2.5 gives
+# a baseline-to-baseline distance of about 2.3em, which is what a word
+# processor calls double spacing. page-view.css uses the same figure.
+fontsize: 12pt
+linestretch: 2.5
+margin:
+  x: 1in
+  y: 1in
+papersize: us-letter
+page-numbering: "1"
+csl-hanging-indent: 0.5in

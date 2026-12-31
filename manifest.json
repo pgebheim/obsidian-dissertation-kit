@@ -1,0 +1,9 @@
+{
+  "id": "dissertation-kit",
+  "name": "Dissertation Kit",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Chicago footnote citations for Pandoc GUI (full note first, page numbers after), its HTML and PDF templates, and a live HTML preview of the paper beside your notes.",
+  "author": "Paul",
+  "isDesktopOnly": true
+}

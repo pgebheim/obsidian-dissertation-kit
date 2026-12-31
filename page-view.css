@@ -1,0 +1,223 @@
+/*
+  page-view.css — the HTML preview, made to look like the PDF.
+
+  Goes with page-view.lua, which puts each chapter in <div class="page">.
+  Mirrors typst-style.typ and typst-style.yaml: 12pt, double-spaced,
+  justified, half-inch paragraph indents, 1-inch margins, centred chapter
+  headings, single-spaced 10pt footnotes, hanging-indent bibliography.
+  Not real pages: one sheet per chapter, as long as the chapter is.
+
+  Loaded after pandoc's own styles, so these win where they differ.
+*/
+
+:root {
+  --text-size: 12pt;
+  --double: 2.27;        /* baseline to baseline, as linestretch 2.5 gives in Typst */
+  --single: 1.3;
+  --indent: 0.5in;
+  /* Font: to be settled. The PDF uses Typst's default, Libertinus Serif;
+     these are the nearest that are usually installed. */
+  --serif: "Libertinus Serif", "Linux Libertine O", "Linux Libertine", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+}
+
+html {
+  background: #e8eaed;              /* the desk */
+}
+
+body {
+  max-width: none;
+  margin: 0;
+  padding: 32px 16px;
+  background: transparent;
+  color: #000;
+  font-family: var(--serif);
+  font-size: var(--text-size);
+  line-height: var(--double);
+  hyphens: auto;
+}
+
+/* ------------------------------------------------------------ the sheets */
+
+#title-block-header,
+.page {
+  box-sizing: border-box;
+  width: 8.5in;
+  max-width: 100%;
+  margin: 0 auto 32px;
+  padding: clamp(24px, 9vw, 1in);
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.3), 0 4px 8px 3px rgba(60, 64, 67, 0.15);
+}
+
+/* The title page: as tall as a sheet of Letter paper, title at the top. */
+#title-block-header {
+  aspect-ratio: 8.5 / 11;
+  text-align: center;
+  line-height: var(--single);
+}
+#title-block-header .title {
+  font-size: 1.5em;
+  font-weight: bold;
+  margin: 0 0 0.8em;
+}
+#title-block-header .subtitle {
+  font-size: 1.25em;
+  font-weight: bold;
+  margin: 0 0 0.8em;
+}
+#title-block-header .author,
+#title-block-header .date {
+  font-size: 1em;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------ text */
+
+.page p {
+  margin: 0;
+  text-align: justify;
+  text-indent: 0;
+}
+/* Indent a paragraph that follows a paragraph: not the first after a heading. */
+.page p + p {
+  text-indent: var(--indent);
+}
+
+/* ------------------------------------------------------------ headings */
+
+.page h1,
+.page h2,
+.page h3,
+.page h4,
+.page h5,
+.page h6 {
+  font-weight: bold;
+  font-size: var(--text-size);
+  line-height: var(--single);
+  margin: 2.4em 0 1.4em;
+  text-align: left;
+  hyphens: manual;
+}
+
+/* Chapters: centred, 14pt, at the top of their sheet. */
+.page h1 {
+  font-size: 14pt;
+  text-align: center;
+  margin: 0 0 2em;
+}
+.page h3 { font-style: italic; }
+.page h4,
+.page h5,
+.page h6 { font-style: italic; font-weight: normal; }
+
+/* ------------------------------------------------------------ footnotes */
+
+.page .footnotes-end-of-chapter {
+  font-size: 10pt;
+  line-height: var(--single);
+  margin-top: 3em;
+}
+.page .footnotes-end-of-chapter hr {
+  width: 2in;
+  margin: 0 0 1em;
+  border: none;
+  border-top: 1px solid #000;
+}
+.page .footnotes-end-of-chapter ol {
+  margin: 0;
+  padding-left: 1.5em;
+}
+.page .footnotes-end-of-chapter li {
+  margin-bottom: 0.4em;
+}
+.page .footnotes-end-of-chapter p {
+  text-indent: 0;
+}
+.page .footnote-ref sup,
+.page sup {
+  line-height: 0;
+}
+.page a.footnote-ref,
+.page a.footnote-back {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ------------------------------------------------------------ bibliography */
+
+.page .csl-bib-body {
+  line-height: var(--single);
+}
+.page .csl-bib-body .csl-entry {
+  margin: 0 0 1.3em var(--indent);
+  text-indent: calc(-1 * var(--indent));
+  text-align: left;
+}
+
+/* ------------------------------------------------------------ the rest */
+
+.page blockquote {
+  margin: 0 0 1em var(--indent);
+  padding: 0;
+  border: none;
+  color: inherit;
+  line-height: var(--single);
+}
+/* Tables, in the "booktabs" style, as in the PDF: a heavier rule above and
+   below, a thin one under the header, no vertical lines, single-spaced
+   cells, the caption above and numbered. */
+body { counter-reset: table; }
+.page table {
+  display: table;
+  width: auto;                      /* as wide as its content, centred, */
+  margin: 1.5em auto;
+  border-collapse: collapse;
+  border-top: 1.5px solid #000;
+  border-bottom: 1.5px solid #000;
+  line-height: var(--single);
+  counter-increment: table;
+}
+.page table:has(colgroup) {
+  width: 100%;                      /* unless the table sets column widths */
+}
+.page table caption {
+  caption-side: top;
+  text-align: center;
+  padding-bottom: 0.6em;
+  line-height: var(--single);
+}
+.page table caption::before {
+  content: "Table " counter(table) ": ";
+}
+.page table caption p { text-indent: 0; text-align: center; }
+.page th,
+.page td {
+  padding: 0.35em 0.6em;
+  border: none;
+  vertical-align: top;
+}
+.page thead th {
+  border-bottom: 0.75px solid #000;
+  font-weight: normal;
+  text-align: left;       /* as in the PDF; a column aligned in the Markdown keeps its own */
+}
+.page th p,
+.page td p { text-align: inherit; text-indent: 0; }
+.page a {
+  color: inherit;
+}
+
+/* Printed or saved as PDF from a browser: real pages, a chapter to a page. */
+@media print {
+  html { background: none; }
+  body { padding: 0; }
+  #title-block-header,
+  .page {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  #title-block-header { aspect-ratio: auto; break-after: page; }
+  .page + .page { break-before: page; }
+}
