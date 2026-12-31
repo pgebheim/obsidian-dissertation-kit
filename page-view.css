@@ -80,7 +80,8 @@ body {
   text-align: justify;
   text-indent: 0;
 }
-/* Indent a paragraph that follows a paragraph: not the first after a heading. */
+/* Indent a paragraph that follows a paragraph; page-view.lua adds the first
+   after a heading too, unless indent-after-headings: false. */
 .page p + p {
   text-indent: var(--indent);
 }

@@ -56,9 +56,21 @@ local function heading_sizes(meta)
   return #out > 0 and out or nil
 end
 
+-- indent-after-headings: false sets the first paragraph after a heading flush
+-- left, as books do; true, the default (Turabian), indents it like the rest.
+local function indent_after_headings(meta)
+  local v = meta["indent-after-headings"]
+  if v == nil then return true end
+  if type(v) == "boolean" then return v end
+  local s = pandoc.utils.stringify(v):lower()
+  return not (s == "false" or s == "no" or s == "0" or s == "off")
+end
+
 -- The paper's own font, size, spacing and heading sizes, as CSS variables.
 local function style(meta)
   local vars = {}
+  local rules = indent_after_headings(meta)
+    and " .page :is(h1, h2, h3, h4, h5, h6) + p { text-indent: var(--indent); }" or ""
   if meta.mainfont then
     local font = pandoc.utils.stringify(meta.mainfont):gsub('[\"\\;{}<>]', "")
     if font ~= "" then table.insert(vars, '--serif: "' .. font .. '", "Times New Roman", serif;') end
@@ -73,8 +85,8 @@ local function style(meta)
   if sizes then
     for i = 1, 3 do table.insert(vars, "--h" .. i .. ": " .. (sizes[i] or sizes[#sizes]) .. ";") end
   end
-  if #vars == 0 then return nil end
-  return pandoc.RawBlock("html", "<style>:root { " .. table.concat(vars, " ") .. " }</style>")
+  if #vars == 0 and rules == "" then return nil end
+  return pandoc.RawBlock("html", "<style>:root { " .. table.concat(vars, " ") .. " }" .. rules .. "</style>")
 end
 
 function Pandoc(doc)

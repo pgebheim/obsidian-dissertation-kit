@@ -61,6 +61,7 @@ const PAPER_PROPERTIES = {
   fontsize: "12pt",
   linestretch: 2.5,
   "heading-sizes": ["14pt", "12pt", "12pt"],
+  "indent-after-headings": true,
   margin: { x: "1in", y: "1in" },
 };
 

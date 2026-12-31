@@ -83,6 +83,7 @@ Citing and rendering are split between two tools:
     - 14pt
     - 12pt
     - 12pt
+  indent-after-headings: true  # false: a section's first paragraph flush left, as in books
   margin:                      # PDF only
     x: 1in
     y: 1in

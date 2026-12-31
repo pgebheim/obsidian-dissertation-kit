@@ -10,6 +10,8 @@
                               title, page numbers at the bottom centre
      This tells typst-style.typ which, with #dk-layout.update(...). In a
      paper, the bibliography starts on a page of its own.
+     `indent-after-headings: false` sets the first paragraph of a section
+     flush left (default true: indented, as Turabian has it).
      `heading-sizes: [14pt, 12pt, 12pt]` sets the sizes of "#", "##" and
      "###" and below (the last size goes for every deeper level).
 
@@ -58,6 +60,30 @@ local function heading_sizes(meta)
     out[i] = l
   end
   return #out > 0 and out or nil
+end
+
+-- indent-after-headings: false sets the first paragraph after a heading flush
+-- left, as books do; true, the default (Turabian), indents it like the rest.
+local function indent_after_headings(meta)
+  local v = meta["indent-after-headings"]
+  if v == nil then return true end
+  if type(v) == "boolean" then return v end
+  local s = pandoc.utils.stringify(v):lower()
+  return not (s == "false" or s == "no" or s == "0" or s == "off")
+end
+
+-- Typst indents a paragraph only when a paragraph comes before it; one
+-- straight after a heading gets the same ½ inch by hand.
+local INDENT = pandoc.RawInline("typst", "#h(0.5in)")
+local function indent_first(doc)
+  return doc:walk({ Blocks = function(blocks)
+    for i = 2, #blocks do
+      if blocks[i].t == "Para" and blocks[i - 1].t == "Header" then
+        blocks[i].content:insert(1, INDENT)
+      end
+    end
+    return blocks
+  end })
 end
 
 local function is_ibid(cite)
@@ -143,6 +169,7 @@ end
 function Pandoc(doc)
   local which = layout(doc.meta)
   doc = ibid_by_page(doc)
+  if indent_after_headings(doc.meta) then doc = indent_first(doc) end
   local blocks = pandoc.Blocks({ pandoc.RawBlock("typst", '#dk-layout.update("' .. which .. '")') })
   local sizes = heading_sizes(doc.meta)
   if sizes then
