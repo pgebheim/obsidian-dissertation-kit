@@ -16,6 +16,7 @@
        docx-layout.lua              (Word) title page and bibliography page breaks;
                                     the Word template itself is made at export
                                     from the compile note (wordStyles below)
+       obsidian-comments.lua        %%comments%% left out
        numbered-links.lua           [[03 - Method]] reads as "Method"
        note-numbers.lua             footnotes numbered through the whole paper,
                                     so "Ibid." is right across embedded notes
@@ -197,8 +198,9 @@ function wordStyles(xml, s) {
     Subtitle: para("Subtitle", "Subtitle", "Normal", `<w:spacing w:after="${tw(0.8 * s.size)}" ${single}/><w:jc w:val="center"/>`, rPr(1.25 * s.size, { b: true })),
     Author: para("Author", "Author", "Normal", `<w:spacing w:after="0" ${single}/><w:jc w:val="center"/>`, rPr(s.size)),
     Date: para("Date", "Date", "Normal", `<w:spacing w:after="0" ${single}/><w:jc w:val="center"/>`, rPr(s.size)),
+    // Single-spaced, indented half an inch as a whole, a line's space before and after.
     BlockText: para("BlockText", "Block Text", "BodyText",
-      `<w:spacing w:before="0" w:after="${tw(s.size)}" ${single}/><w:ind w:left="720" w:firstLine="0"/>`, ""),
+      `<w:contextualSpacing/><w:spacing w:before="${tw(s.size)}" w:after="${tw(s.size)}" ${single}/><w:ind w:left="720" w:firstLine="0"/>`, ""),
     FootnoteText: para("FootnoteText", "Footnote Text", "Normal",
       // 2pt smaller, single-spaced, justified, indented as a whole (as in the PDF)
       `<w:spacing w:after="${tw(0.6 * (s.size - 2))}" ${single}/><w:ind w:left="${tw(s.size - 2)}"/><w:jc w:val="both"/>`,
@@ -506,7 +508,8 @@ class DissertationKit extends Plugin {
     ];
     const embeds = [`--lua-filter=${path.join(guiDir, "embeds.lua")}`, "-f", `${from}+mark`];
     const cites = [
-      `--lua-filter=${path.join(kit, "numbered-links.lua")}`,       // after embeds.lua
+      `--lua-filter=${path.join(kit, "obsidian-comments.lua")}`,    // after embeds.lua
+      `--lua-filter=${path.join(kit, "numbered-links.lua")}`,
       `--lua-filter=${path.join(kit, "parenthetical-citations.lua")}`,
       `--lua-filter=${path.join(kit, "note-numbers.lua")}`,         // just before citeproc
       "--citeproc",
@@ -706,7 +709,7 @@ class DissertationKit extends Plugin {
     const resources = '--resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" --resource-path="${vaultDir}" ${ embedDirs ? `--resource-path="${embedDirs}"` : ` ` }' +
       ` --lua-filter="${lua}/wikilink_images.lua" --lua-filter="${lua}/math_block.lua"`;
     const embeds = `--lua-filter="${lua}/embeds.lua" -f \${fromFormat}+mark`;
-    const cites = `--lua-filter="${kit}/numbered-links.lua" --lua-filter="${kit}/parenthetical-citations.lua" --lua-filter="${kit}/note-numbers.lua" --citeproc --bibliography="${bib}" --csl="${kit}/${CSL}"`;
+    const cites = `--lua-filter="${kit}/obsidian-comments.lua" --lua-filter="${kit}/numbered-links.lua" --lua-filter="${kit}/parenthetical-citations.lua" --lua-filter="${kit}/note-numbers.lua" --citeproc --bibliography="${bib}" --csl="${kit}/${CSL}"`;
     const templates = [
       {
         name: "Dissertation (HTML)", type: "pandoc", extension: ".html",

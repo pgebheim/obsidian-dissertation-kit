@@ -113,6 +113,7 @@ Citing and rendering are split between two tools:
 | `chapter-notes.lua` | (HTML) footnotes at the end of each chapter |
 | `page-view.lua`, `page-view.css` | (HTML) each chapter on a sheet of paper, styled to look like the PDF; printing from a browser starts each chapter on a new page |
 | `typst-style.yaml`, `typst-style.typ` | (PDF) Times New Roman (`mainfont`), 12pt, double-spaced, justified, ½-inch indents, 1-inch margins, page numbers, chapter headings on a new page, 10pt single-spaced footnotes, hanging-indent bibliography. Set `fontsize`, `linestretch`, `margin` etc. in the compile note to override for one paper |
+| `obsidian-comments.lua` | Obsidian comments, `%%like this%%` or over several lines and paragraphs, are left out of the PDF, Word and previews |
 | `numbered-links.lua` | notes numbered to sort in the sidebar (`03 - Method`): a link with no text of its own, `[[03 - Method]]`, reads as "Method" |
 | `note-numbers.lua` | numbers the citations through the whole paper, which embedding notes one by one would restart, so *Ibid.* is right across notes |
 | `typst-layout.lua` | (PDF) the `layout`, and the short form instead of *Ibid.* as the first note on a page |

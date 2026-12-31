@@ -10,7 +10,9 @@
 // used between paragraphs too, so they are set off by the indent alone.
 #let double-gap = 1.625em
 
-// Paragraphs: first line indented half an inch, except right after a heading.
+// Paragraphs: first line indented half an inch, except after a block quote or
+// list. (After a heading too, unless indent-after-headings: false: see
+// typst-layout.lua, which adds that indent.)
 #set par(spacing: double-gap, first-line-indent: (amount: 0.5in, all: false))
 
 // The layout, set by typst-layout.lua from the compile note's `layout:`:
@@ -86,8 +88,16 @@
 // Bibliography: single-spaced entries with a blank line between them.
 #show <refs>: set par(leading: 0.65em, spacing: 1.3em, first-line-indent: 0pt)
 
-// Block quotes: single-spaced.
-#show quote.where(block: true): set par(leading: 0.65em, first-line-indent: 0pt)
+// Block quotes (Turabian 25.2.2): single-spaced, the whole quotation indented
+// half an inch, an extra line's space before and after it, no quotation
+// marks. A second paragraph within it is indented, with no space between.
+#show quote.where(block: true): it => block(
+  above: double-gap + 0.65em, below: double-gap + 0.65em, width: 100%, inset: (left: 0.5in),
+  {
+    set par(leading: 0.65em, spacing: 0.65em, first-line-indent: (amount: 0.5in, all: false))
+    it.body
+  },
+)
 
 // Tables, in the "booktabs" style: a heavier rule above and below, the
 // header rule pandoc already draws, no vertical lines; cells single-spaced,

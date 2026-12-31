@@ -175,13 +175,19 @@ body {
 
 /* ------------------------------------------------------------ the rest */
 
+/* Block quotes, as in the PDF: single-spaced, the whole quotation indented
+   half an inch, an extra line's space around it; a second paragraph within
+   it indented, with no space between. */
 .page blockquote {
-  margin: 0 0 1em var(--indent);
+  margin: 1.2em 0 1.2em var(--indent);
   padding: 0;
   border: none;
   color: inherit;
+  font-style: normal;
   line-height: var(--single);
 }
+.page blockquote p { text-indent: 0; }
+.page blockquote p + p { text-indent: var(--indent); }
 /* Tables, in the "booktabs" style, as in the PDF: a heavier rule above and
    below, a thin one under the header, no vertical lines, single-spaced
    cells, the caption above and numbered. */
