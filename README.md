@@ -67,7 +67,9 @@ Citing and rendering are split between two tools:
   brackets a semicolon starts another citation. For a longer note with a
   citation inside it, write a footnote: `^[Le Guin defends this in her
   essay, [@citekey, p. 9].]`
-- Compile-note frontmatter (all optional; these are the defaults):
+- Compile-note frontmatter (all optional; these are the defaults). The
+  command *Add paper properties to the manuscript* adds whichever are
+  missing, leaving the rest alone:
 
   ```yaml
   title: …

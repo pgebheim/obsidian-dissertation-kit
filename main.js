@@ -51,6 +51,19 @@ const DEBOUNCE_MS = 400;
 const PAGE_GAP = 16;          // px between pages, and around them
 const MAX_SCALE = 1.75;       // px per pt: pages stop growing past this width
 
+// The compile note's properties, with the values the paper uses when one is
+// missing (typst-style.yaml, page-view.css, the Word template), for "Add paper
+// properties". Title and author are the writer's to fill in.
+const PAPER_PROPERTIES = {
+  "reference-section-title": "Bibliography",
+  layout: "paper",
+  mainfont: "Times New Roman",
+  fontsize: "12pt",
+  linestretch: 2.5,
+  "heading-sizes": ["14pt", "12pt", "12pt"],
+  margin: { x: "1in", y: "1in" },
+};
+
 const DEFAULTS = {
   compileNote: "",                         // "" = work it out from the open note
   bibliography: "biblib/bibliography.json",
@@ -280,6 +293,7 @@ class DissertationKit extends Plugin {
         this.refresh();
       },
     });
+    this.addCommand({ id: "add-paper-properties", name: "Add paper properties to the manuscript", callback: () => this.addPaperProperties() });
     this.addCommand({ id: "preview-pages", name: "Preview as pages (the PDF)", callback: () => this.setMode("pages") });
     this.addCommand({ id: "preview-flow", name: "Preview as flowing text (HTML)", callback: () => this.setMode("flow") });
     this.addCommand({ id: "export-pdf", name: "Export paper as PDF", callback: () => this.exportCommand("pdf") });
@@ -325,6 +339,25 @@ class DissertationKit extends Plugin {
     new Notice(`Exporting ${file.basename}…`);
     try { new Notice(`Saved ${path.basename(await this.exportPaper(file, kind))}`); }
     catch (e) { new Notice("Export failed: " + e.message, 15000); }
+  }
+
+  // Add the paper properties the compile note lacks, with their default
+  // values; what is there already is left alone.
+  async addPaperProperties() {
+    const active = this.app.workspace.getActiveFile();
+    const file = this.compileFile() || (active && active.extension === "md" ? active : null);
+    if (!file) return new Notice("Open the manuscript (the note that embeds the paper's notes) first.");
+    let added = [], missing = [];
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      for (const [key, value] of Object.entries(PAPER_PROPERTIES)) {
+        if (fm[key] === undefined) { fm[key] = JSON.parse(JSON.stringify(value)); added.push(key); }
+      }
+      missing = ["title", "author"].filter((k) => !fm[k]);
+    });
+    const note = missing.length ? ` Add ${missing.join(" and ")} yourself.` : "";
+    new Notice(added.length
+      ? `Added ${added.length} propert${added.length === 1 ? "y" : "ies"} to ${file.basename}: ${added.join(", ")}.${note}`
+      : `${file.basename} already has all the paper properties.${note}`, 8000);
   }
 
   async openPreview() {
