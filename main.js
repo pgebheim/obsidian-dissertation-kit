@@ -11,7 +11,14 @@
                                     styled to look like the PDF
        typst-style.yaml + .typ      (PDF) 12pt, double-spaced, justified, indents,
                                     headings, footnotes, bibliography
+       typst-layout.lua             (PDF) paper or dissertation layout; no ibid.
+                                    as the first note on a page
+       docx-layout.lua              (Word) title page and bibliography page breaks;
+                                    the Word template itself is made at export
+                                    from the compile note (wordStyles below)
        numbered-links.lua           [[03 - Method]] reads as "Method"
+       note-numbers.lua             footnotes numbered through the whole paper,
+                                    so "Ibid." is right across embedded notes
        html-style.yaml              (HTML) language, for hyphenation
        chicago-notes-bibliography-subsequent-ibid.csl
 
@@ -87,6 +94,158 @@ function run(cmd, args, opts) {
       if (err) { err.stderr = stderr; reject(err); } else resolve({ stdout, stderr });
     });
   });
+}
+
+
+// ---------------------------------------------------------------- Word template
+//
+// Pandoc takes a Word file's look (styles, margins, header and footer) from a
+// "reference doc". This one is made for each export from the compile note's
+// properties, to match the PDF: pandoc's own reference doc, unzipped, its
+// styles rewritten, page setup and page numbers added, zipped again (macOS's
+// zip and unzip).
+
+// A length in points, from "12pt", "1in", "2.5cm", "25mm" or "1.2em".
+function lengthPt(v, em = 12) {
+  const m = String(v == null ? "" : v).trim().match(/^(\d*\.?\d+)\s*(pt|em|mm|cm|in)$/);
+  if (!m) return null;
+  return parseFloat(m[1]) * { pt: 1, em, mm: 72 / 25.4, cm: 72 / 2.54, in: 72 }[m[2]];
+}
+
+const xmlEscape = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// The compile note's properties, with the PDF's defaults.
+function wordSettings(fm) {
+  fm = fm || {};
+  const size = lengthPt(fm.fontsize) || 12;
+  const stretch = Number(fm.linestretch) > 0 ? Number(fm.linestretch) : 2.5;
+  const raw = fm["heading-sizes"];
+  const hs = (Array.isArray(raw) ? raw : raw != null ? [raw] : []).map((h) => lengthPt(h, size)).filter(Boolean);
+  const heads = hs.length ? [0, 1, 2].map((i) => hs[Math.min(i, hs.length - 1)]) : [14, 12, 12];
+  const m = fm.margin;
+  const side = (k) => lengthPt(m && typeof m === "object" ? m[k] : m) || 72;
+  return {
+    layout: String(fm.layout || "").toLowerCase() === "dissertation" ? "dissertation" : "paper",
+    font: (typeof fm.mainfont === "string" && fm.mainfont.trim()) || "Times New Roman",
+    size, stretch, heads,
+    marginX: side("x"), marginY: side("y"),
+    titlePage: !!fm.title,
+  };
+}
+
+// styles.xml, rewritten.
+function wordStyles(xml, s) {
+  const tw = (pt) => Math.round(pt * 20);          // twentieths of a point
+  const hp = (pt) => Math.round(pt * 2);           // half points
+  const font = xmlEscape(s.font);
+  const fonts = `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/>`;
+  // Word's "double" is 2 × single; Typst's linestretch 2.5 is about that, 1 is single.
+  const line = Math.round(240 * (1 + (s.stretch - 1) * 2 / 3));
+  const single = `w:line="240" w:lineRule="auto"`;
+  const rPr = (pt, { b = false, i = false } = {}) =>
+    `<w:rPr>${fonts}${b ? "<w:b/><w:bCs/>" : "<w:b w:val=\"0\"/><w:bCs w:val=\"0\"/>"}${i ? "<w:i/><w:iCs/>" : "<w:i w:val=\"0\"/><w:iCs w:val=\"0\"/>"}<w:color w:val="000000"/><w:sz w:val="${hp(pt)}"/><w:szCs w:val="${hp(pt)}"/></w:rPr>`;
+  // Pandoc's own styles; the rest (Normal, Heading 1…, Title…) are Word's built-in ones.
+  const CUSTOM = new Set(["FirstParagraph", "Compact", "Author", "Date", "TableCaption", "ImageCaption"]);
+  const para = (id, name, basedOn, pPr, r, extra = "") =>
+    `<w:style w:type="paragraph"${id === "Normal" ? ' w:default="1"' : ""}${CUSTOM.has(id) ? ' w:customStyle="1"' : ""} w:styleId="${id}"><w:name w:val="${name}"/>` +
+    (basedOn ? `<w:basedOn w:val="${basedOn}"/>` : "") + extra + `<w:qFormat/><w:pPr>${pPr}</w:pPr>${r || ""}</w:style>`;
+
+  // Theme fonts and colours out everywhere (pandoc's headings are blue).
+  xml = xml.replace(/<w:rFonts [^>]*\/>/g, fonts).replace(/<w:color [^>]*\/>/g, "");
+  xml = xml.replace(/<w:rPrDefault>[\s\S]*?<\/w:rPrDefault>/,
+    `<w:rPrDefault><w:rPr>${fonts}<w:sz w:val="${hp(s.size)}"/><w:szCs w:val="${hp(s.size)}"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault>`);
+  xml = xml.replace(/<w:pPrDefault>[\s\S]*?<\/w:pPrDefault>/, `<w:pPrDefault><w:pPr><w:spacing w:after="0" ${single}/></w:pPr></w:pPrDefault>`);
+
+  const chapters = s.layout === "dissertation";
+  const heading = (level) => {
+    // As typst-style.typ: in a paper "#" ranks as a section ("##" of a dissertation).
+    const rank = chapters ? level : level + 1;
+    const pt = s.heads[Math.min(level, 3) - 1];
+    const keep = `<w:keepNext/><w:keepLines/>`;
+    const lvl = `<w:outlineLvl w:val="${level - 1}"/>`;
+    if (rank === 1) {
+      return para(`Heading${level}`, `heading ${level}`, "Normal",
+        `${keep}<w:pageBreakBefore/><w:spacing w:before="0" w:after="${tw(2 * s.size)}" ${single}/><w:jc w:val="center"/>${lvl}`,
+        rPr(pt, { b: true }), `<w:next w:val="FirstParagraph"/>`);
+    }
+    return para(`Heading${level}`, `heading ${level}`, "Normal",
+      `${keep}<w:spacing w:before="${tw(2.4 * s.size)}" w:after="${tw(1.4 * s.size)}" ${single}/><w:jc w:val="left"/>${lvl}`,
+      rPr(pt, { b: rank < 4, i: rank >= 3 }), `<w:next w:val="FirstParagraph"/>`);
+  };
+
+  const styles = {
+    Normal: para("Normal", "Normal", null, `<w:spacing w:after="0" ${single}/>`, rPr(s.size)),
+    BodyText: para("BodyText", "Body Text", "Normal",
+      `<w:spacing w:before="0" w:after="0" w:line="${line}" w:lineRule="auto"/><w:ind w:firstLine="720"/><w:jc w:val="both"/>`, ""),
+    FirstParagraph: para("FirstParagraph", "First Paragraph", "BodyText", `<w:ind w:firstLine="0"/>`, "", `<w:next w:val="BodyText"/>`),
+    Compact: para("Compact", "Compact", "BodyText", `<w:ind w:firstLine="0"/>`, ""),
+    Title: para("Title", "Title", "Normal", `<w:spacing w:after="${tw(0.8 * s.size)}" ${single}/><w:jc w:val="center"/>`, rPr(1.5 * s.size, { b: true })),
+    Subtitle: para("Subtitle", "Subtitle", "Normal", `<w:spacing w:after="${tw(0.8 * s.size)}" ${single}/><w:jc w:val="center"/>`, rPr(1.25 * s.size, { b: true })),
+    Author: para("Author", "Author", "Normal", `<w:spacing w:after="0" ${single}/><w:jc w:val="center"/>`, rPr(s.size)),
+    Date: para("Date", "Date", "Normal", `<w:spacing w:after="0" ${single}/><w:jc w:val="center"/>`, rPr(s.size)),
+    BlockText: para("BlockText", "Block Text", "BodyText",
+      `<w:spacing w:before="0" w:after="${tw(s.size)}" ${single}/><w:ind w:left="720" w:firstLine="0"/>`, ""),
+    FootnoteText: para("FootnoteText", "Footnote Text", "Normal",
+      // 2pt smaller, single-spaced, justified, indented as a whole (as in the PDF)
+      `<w:spacing w:after="${tw(0.6 * (s.size - 2))}" ${single}/><w:ind w:left="${tw(s.size - 2)}"/><w:jc w:val="both"/>`,
+      rPr(s.size - 2)),
+    Bibliography: para("Bibliography", "Bibliography", "Normal",
+      `<w:spacing w:after="${tw(1.3 * s.size)}" ${single}/><w:ind w:left="720" w:hanging="720"/><w:jc w:val="left"/>`, ""),
+    TableCaption: para("TableCaption", "Table Caption", "Normal", `<w:keepNext/><w:spacing w:before="${tw(s.size)}" w:after="${tw(0.5 * s.size)}" ${single}/><w:jc w:val="center"/>`, ""),
+    ImageCaption: para("ImageCaption", "Image Caption", "Normal", `<w:spacing w:before="${tw(0.5 * s.size)}" w:after="${tw(s.size)}" ${single}/><w:jc w:val="center"/>`, ""),
+    Hyperlink: `<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="000000"/><w:u w:val="none"/></w:rPr></w:style>`,
+    FootnoteReference: `<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="Footnote Reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>`,
+  };
+  for (let level = 1; level <= 9; level++) styles[`Heading${level}`] = heading(level);
+
+  for (const [id, style] of Object.entries(styles)) {
+    const re = new RegExp(`<w:style [^>]*w:styleId="${id}"[^>]*>[\\s\\S]*?</w:style>`);
+    xml = re.test(xml) ? xml.replace(re, style) : xml.replace("</w:styles>", style + "</w:styles>");
+  }
+  return xml;
+}
+
+// Header and footer with the page number, and the page setup.
+function wordPages(dir, s) {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const number = (align) => `<w:p><w:pPr><w:jc w:val="${align}"/></w:pPr>` +
+    `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>` +
+    `<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+  const parts = [];        // [file, kind, rId, xml]
+  let refs = "", extra = "";
+  if (s.layout === "paper") {
+    // Top right; none on the title page, which counts as 0, so the text starts at 1.
+    parts.push(["dk-header.xml", "header", "rIdDkHeader", `<w:hdr ${W}>${number("right")}</w:hdr>`]);
+    refs += `<w:headerReference w:type="default" r:id="rIdDkHeader"/>`;
+    if (s.titlePage) {
+      parts.push(["dk-header-first.xml", "header", "rIdDkHeaderFirst", `<w:hdr ${W}><w:p/></w:hdr>`]);
+      refs += `<w:headerReference w:type="first" r:id="rIdDkHeaderFirst"/>`;
+      extra = `<w:pgNumType w:start="0"/><w:titlePg/>`;
+    }
+  } else {
+    parts.push(["dk-footer.xml", "footer", "rIdDkFooter", `<w:ftr ${W}>${number("center")}</w:ftr>`]);
+    refs += `<w:footerReference w:type="default" r:id="rIdDkFooter"/>`;
+  }
+  const word = path.join(dir, "word");
+  let rels = fs.readFileSync(path.join(word, "_rels", "document.xml.rels"), "utf8");
+  let types = fs.readFileSync(path.join(dir, "[Content_Types].xml"), "utf8");
+  for (const [file, kind, id, xml] of parts) {
+    fs.writeFileSync(path.join(word, file), `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${xml}`);
+    rels = rels.replace("</Relationships>",
+      `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${file}"/></Relationships>`);
+    types = types.replace("</Types>",
+      `<Override PartName="/word/${file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/></Types>`);
+  }
+  fs.writeFileSync(path.join(word, "_rels", "document.xml.rels"), rels);
+  fs.writeFileSync(path.join(dir, "[Content_Types].xml"), types);
+
+  const tw = (pt) => Math.round(pt * 20);
+  const sect = `<w:sectPr>${refs}<w:pgSz w:w="12240" w:h="15840"/>` +
+    `<w:pgMar w:top="${tw(s.marginY)}" w:right="${tw(s.marginX)}" w:bottom="${tw(s.marginY)}" w:left="${tw(s.marginX)}" w:header="720" w:footer="720" w:gutter="0"/>` +
+    `${extra}</w:sectPr>`;
+  const docPath = path.join(word, "document.xml");
+  let doc = fs.readFileSync(docPath, "utf8").replace(/<w:sectPr[\s\S]*?<\/w:sectPr>/g, "");
+  fs.writeFileSync(docPath, doc.replace("</w:body>", sect + "</w:body>"));
 }
 
 class DissertationKit extends Plugin {
@@ -303,6 +462,7 @@ class DissertationKit extends Plugin {
     const cites = [
       `--lua-filter=${path.join(kit, "numbered-links.lua")}`,       // after embeds.lua
       `--lua-filter=${path.join(kit, "parenthetical-citations.lua")}`,
+      `--lua-filter=${path.join(kit, "note-numbers.lua")}`,         // just before citeproc
       "--citeproc",
       ...(fs.existsSync(bib) ? [`--bibliography=${bib}`] : []),
       `--csl=${path.join(kit, CSL)}`,
@@ -377,6 +537,7 @@ class DissertationKit extends Plugin {
       `--metadata-file=${path.join(p.kit, "typst-style.yaml")}`,
       `--include-in-header=${path.join(p.kit, "typst-style.typ")}`,
       ...p.cites,
+      `--lua-filter=${path.join(p.kit, "typst-layout.lua")}`,
       `--lua-filter=${path.join(p.kit, "typst-anchors.lua")}`,
       `--extract-media=${path.join(p.tmp, "media")}`,       // images, where Typst can read them
       "-o", typ,
@@ -396,6 +557,29 @@ class DissertationKit extends Plugin {
   }
 
   // ---------------------------------------------------------------- export
+
+  // The Word template for a paper (see wordStyles), written to `out`.
+  async buildWordTemplate(frontmatter, out, env) {
+    const s = wordSettings(frontmatter);
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "dissertation-kit-docx-"));
+    try {
+      const base = path.join(work, "default.docx"), dir = path.join(work, "x");
+      await run(this.settings.pandocPath || "pandoc", ["-o", base, "--print-default-data-file", "reference.docx"], { env });
+      await run("/usr/bin/unzip", ["-q", base, "-d", dir]);
+      const stylesPath = path.join(dir, "word", "styles.xml");
+      fs.writeFileSync(stylesPath, wordStyles(fs.readFileSync(stylesPath, "utf8"), s));
+      wordPages(dir, s);
+      fs.rmSync(out, { force: true });
+      await run("/usr/bin/zip", ["-X", "-r", "-q", out, "."], { cwd: dir });
+      return out;
+    } finally {
+      fs.rm(work, { recursive: true, force: true }, () => {});
+    }
+  }
+
+  frontmatter(file) {
+    return (this.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
+  }
 
   // The exported file's name: the paper's title (the compile note's `title:`),
   // without Markdown marks or characters a file name can't have; else the
@@ -428,15 +612,18 @@ class DissertationKit extends Plugin {
         `--metadata-file=${path.join(p.kit, "typst-style.yaml")}`,
         `--include-in-header=${path.join(p.kit, "typst-style.typ")}`,
         ...p.cites,
+        `--lua-filter=${path.join(p.kit, "typst-layout.lua")}`,
         `--pdf-engine=${this.settings.typstPath || "typst"}`,
         "-o", out, p.abs,
       ] : [
         ...p.head,
         "-t", "docx",
+        `--reference-doc=${await this.buildWordTemplate(this.frontmatter(file), path.join(p.tmp, "reference.docx"), p.env)}`,
         ...p.embeds,
         `--lua-filter=${path.join(p.guiDir, "figures.lua")}`,
         `--lua-filter=${path.join(p.guiDir, "table-styles.lua")}`,
         ...p.cites,
+        `--lua-filter=${path.join(p.kit, "docx-layout.lua")}`,
         "-o", out, p.abs,
       ];
       await this.pandoc(args, p);
@@ -464,7 +651,7 @@ class DissertationKit extends Plugin {
     const resources = '--resource-path="${currentDir}" --resource-path="${attachmentFolderPath}" --resource-path="${vaultDir}" ${ embedDirs ? `--resource-path="${embedDirs}"` : ` ` }' +
       ` --lua-filter="${lua}/wikilink_images.lua" --lua-filter="${lua}/math_block.lua"`;
     const embeds = `--lua-filter="${lua}/embeds.lua" -f \${fromFormat}+mark`;
-    const cites = `--lua-filter="${kit}/numbered-links.lua" --lua-filter="${kit}/parenthetical-citations.lua" --citeproc --bibliography="${bib}" --csl="${kit}/${CSL}"`;
+    const cites = `--lua-filter="${kit}/numbered-links.lua" --lua-filter="${kit}/parenthetical-citations.lua" --lua-filter="${kit}/note-numbers.lua" --citeproc --bibliography="${bib}" --csl="${kit}/${CSL}"`;
     const templates = [
       {
         name: "Dissertation (HTML)", type: "pandoc", extension: ".html",
@@ -474,18 +661,27 @@ class DissertationKit extends Plugin {
       {
         name: "Dissertation (PDF, Typst)", type: "pandoc", extension: ".pdf",
         arguments: '-f ${fromFormat} ' + resources + ' -s -o "${outputPath}" -t typst',
-        customArguments: `--pdf-engine=typst ${embeds} --metadata-file="${kit}/typst-style.yaml" --include-in-header="${kit}/typst-style.typ" ${cites}`,
+        customArguments: `--pdf-engine=typst ${embeds} --metadata-file="${kit}/typst-style.yaml" --include-in-header="${kit}/typst-style.typ" ${cites} --lua-filter="${kit}/typst-layout.lua"`,
       },
       {
         // Real Word footnotes; figure and table styling as Pandoc GUI's Word template.
         name: "Dissertation (Word)", type: "pandoc", extension: ".docx",
         arguments: '-f ${fromFormat} ' + resources + ' -o "${outputPath}" -t docx',
-        customArguments: `${embeds} --lua-filter="${lua}/figures.lua" --lua-filter="${lua}/table-styles.lua" ${cites}`,
+        // The template made with the default properties (paper, Times New Roman, 12pt,
+        // double-spaced): Pandoc GUI can't make one per paper as the plugin's own export does.
+        customArguments: `--reference-doc="${kit}/reference.docx" ${embeds} --lua-filter="${lua}/figures.lua" --lua-filter="${lua}/table-styles.lua" ${cites} --lua-filter="${kit}/docx-layout.lua"`,
       },
     ];
 
     // Pandoc GUI keeps its settings in memory and may save them over the file,
     // so it is turned off while the file changes and back on after.
+    try {
+      await this.buildWordTemplate({ title: "x" }, path.join(this.kitDir(), "reference.docx"),
+        Object.assign({}, process.env, { PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || ""}` }));
+    } catch (e) {
+      console.error(e);
+      new Notice("Could not make the Word template: " + e.message);
+    }
     const plugins = this.app.plugins;
     const wasOn = plugins && plugins.enabledPlugins && plugins.enabledPlugins.has(GUI_ID);
     try {

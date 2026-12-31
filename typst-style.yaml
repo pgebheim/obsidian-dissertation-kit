@@ -6,11 +6,11 @@
 # Line spacing: Typst's gap between lines is linestretch × 0.65em. 2.5 gives
 # a baseline-to-baseline distance of about 2.3em, which is what a word
 # processor calls double spacing. page-view.css uses the same figure.
+mainfont: "Times New Roman"   # any installed font; set it in a compile note to change one paper
 fontsize: 12pt
 linestretch: 2.5
 margin:
   x: 1in
   y: 1in
 papersize: us-letter
-page-numbering: "1"
 csl-hanging-indent: 0.5in

@@ -8,6 +8,9 @@
   just before the next "#" heading (the bibliography heading included).
   Numbering runs on through the whole document, as in the PDF.
 
+  With `layout: paper` (the default), where "#" headings are sections, the
+  notes are gathered once, at the end of the text, before the bibliography.
+
   Run it AFTER --citeproc, which is what turns citations into footnotes:
       pandoc ... --citeproc --lua-filter=chapter-notes.lua
 ]==]
@@ -51,10 +54,28 @@ local function flush(out)
   pending = {}
 end
 
+local function layout(meta)
+  local v = meta.layout and pandoc.utils.stringify(meta.layout):lower() or ""
+  return v == "dissertation" and "dissertation" or "paper"
+end
+
+-- Where the bibliography starts: its heading, or the refs block itself.
+local function bib_start(blocks)
+  for i, b in ipairs(blocks) do
+    if b.t == "Div" and b.identifier == "refs" then
+      local prev = blocks[i - 1]
+      return (prev and prev.t == "Header") and i - 1 or i
+    end
+  end
+  return nil
+end
+
 function Pandoc(doc)
   local out = pandoc.Blocks({})
-  for _, block in ipairs(doc.blocks) do
-    if block.t == "Header" and block.level == 1 then flush(out) end
+  local chapters = layout(doc.meta) == "dissertation"
+  local bib = bib_start(doc.blocks)
+  for i, block in ipairs(doc.blocks) do
+    if (chapters and block.t == "Header" and block.level == 1) or i == bib then flush(out) end
     out:insert(take_notes(block))
   end
   flush(out)

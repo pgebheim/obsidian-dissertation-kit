@@ -32,6 +32,10 @@
 
   Not per chapter: once a work has had its full note anywhere in the
   document, later citations go in-text.
+
+  Only for `layout: dissertation` in the compile note. A paper (the default)
+  keeps every citation a footnote: full the first time, then the short
+  form, or "Ibid." for the work cited in the note just before.
 ]]
 
 local refs = {}          -- id -> reference from the bibliography
@@ -141,7 +145,13 @@ local function Cite(el)
   return out
 end
 
+local function layout(meta)
+  local v = meta.layout and pandoc.utils.stringify(meta.layout):lower() or ""
+  return v == "dissertation" and "dissertation" or "paper"
+end
+
 function Pandoc(doc)
+  if layout(doc.meta) ~= "dissertation" then return nil end
   for _, ref in ipairs(pandoc.utils.references(doc)) do
     refs[ref.id] = ref
     local fam = first_family(ref)
