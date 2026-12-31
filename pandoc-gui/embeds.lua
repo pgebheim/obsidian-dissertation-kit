@@ -862,10 +862,39 @@ local function descend(block, seen, depth, anchor)
   return block
 end
 
+--- (Dissertation Kit) Embeds on lines of their own with no blank line
+--- between them are one paragraph to pandoc: `![[A]]` newline `![[B]]`. Such
+--- a paragraph, holding nothing but images and the breaks between them, is
+--- taken apart into one paragraph an image, so each embed is written in.
+local function split_embeds(blocks)
+  local out = {}
+  for _, block in ipairs(blocks) do
+    local parts = nil
+    if (block.t == 'Para' or block.t == 'Plain') and #block.content > 1 then
+      parts = {}
+      for _, inline in ipairs(block.content) do
+        if inline.t == 'Image' then
+          parts[#parts + 1] = pandoc.Para({ inline })
+        elseif inline.t ~= 'SoftBreak' and inline.t ~= 'LineBreak' and inline.t ~= 'Space' then
+          parts = nil
+          break
+        end
+      end
+      if parts and #parts < 2 then parts = nil end
+    end
+    if parts then
+      for _, part in ipairs(parts) do out[#out + 1] = part end
+    else
+      out[#out + 1] = block
+    end
+  end
+  return out
+end
+
 --- A list of blocks with every embed in it written out.
 expand = function(blocks, seen, depth, anchor)
   local out = {}
-  for _, block in ipairs(blocks) do
+  for _, block in ipairs(split_embeds(blocks)) do
     local target = embed_target(block)
     local embedded = target and blocks_of(target, seen, depth, anchor)
     -- (Dissertation Kit) Say which embed of a note could not be written in, for the preview to show.
