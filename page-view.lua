@@ -56,6 +56,20 @@ local function heading_sizes(meta)
   return #out > 0 and out or nil
 end
 
+-- footnote-indent: how a footnote's lines sit.
+--   hanging     (the default) the number and first line at the margin, the
+--               lines it wraps onto indented half an inch
+--   first-line  Turabian: the first line indented half an inch, the lines it
+--               wraps onto back at the margin ("turabian" works too)
+--   aligned     the whole note indented a little, its wrapped lines lined up
+--               with its first
+local function footnote_indent(meta)
+  local v = meta["footnote-indent"] and pandoc.utils.stringify(meta["footnote-indent"]):lower() or ""
+  if v == "first-line" or v == "turabian" then return "first-line" end
+  if v == "aligned" then return "aligned" end
+  return "hanging"
+end
+
 -- indent-after-headings: false sets the first paragraph after a heading flush
 -- left, as books do; true, the default (Turabian), indents it like the rest.
 local function indent_after_headings(meta)
@@ -71,6 +85,24 @@ local function style(meta)
   local vars = {}
   local rules = indent_after_headings(meta)
     and " .page :is(h1, h2, h3, h4, h5, h6) + p { text-indent: var(--indent); }" or ""
+  -- Footnotes: the number set in the note's first line, as in the PDF, for
+  -- hanging and first-line; "aligned" keeps page-view.css's list.
+  local fn = footnote_indent(meta)
+  local notes = " .page .footnotes-end-of-chapter"
+  if fn ~= "aligned" then
+    rules = rules .. notes .. " ol { padding-left: 0; list-style-position: inside; }"
+      -- (each note is li > div#fnN > p…)
+      .. notes .. " li > div { display: inline; }"
+      .. notes .. " li > div > p:first-child { display: inline; }"
+      .. notes .. " li p + p { margin-top: 0.3em; }"
+    if fn == "hanging" then
+      rules = rules .. notes .. " li { padding-left: var(--indent); text-indent: calc(-1 * var(--indent)); }"
+        .. notes .. " li p + p { text-indent: 0; }"
+    else
+      rules = rules .. notes .. " li { text-indent: var(--indent); }"
+        .. notes .. " li p + p { text-indent: var(--indent); }"
+    end
+  end
   if meta.mainfont then
     local font = pandoc.utils.stringify(meta.mainfont):gsub('[\"\\;{}<>]', "")
     if font ~= "" then table.insert(vars, '--serif: "' .. font .. '", "Times New Roman", serif;') end

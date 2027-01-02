@@ -12,6 +12,8 @@
      paper, the bibliography starts on a page of its own.
      `indent-after-headings: false` sets the first paragraph of a section
      flush left (default true: indented, as Turabian has it).
+     `footnote-indent: hanging | first-line | aligned` sets how a footnote's
+     wrapped lines sit (see footnote_indent below).
      `heading-sizes: [14pt, 12pt, 12pt]` sets the sizes of "#", "##" and
      "###" and below (the last size goes for every deeper level).
 
@@ -60,6 +62,20 @@ local function heading_sizes(meta)
     out[i] = l
   end
   return #out > 0 and out or nil
+end
+
+-- footnote-indent: how a footnote's lines sit.
+--   hanging     (the default) the number and first line at the margin, the
+--               lines it wraps onto indented half an inch
+--   first-line  Turabian: the first line indented half an inch, the lines it
+--               wraps onto back at the margin ("turabian" works too)
+--   aligned     the whole note indented a little, its wrapped lines lined up
+--               with its first
+local function footnote_indent(meta)
+  local v = meta["footnote-indent"] and pandoc.utils.stringify(meta["footnote-indent"]):lower() or ""
+  if v == "first-line" or v == "turabian" then return "first-line" end
+  if v == "aligned" then return "aligned" end
+  return "hanging"
 end
 
 -- indent-after-headings: false sets the first paragraph after a heading flush
@@ -175,6 +191,7 @@ function Pandoc(doc)
   if sizes then
     blocks:insert(pandoc.RawBlock("typst", "#dk-heading-sizes.update((" .. table.concat(sizes, ", ") .. ",))"))
   end
+  blocks:insert(pandoc.RawBlock("typst", '#dk-footnote-indent.update("' .. footnote_indent(doc.meta) .. '")'))
   -- A paper's title page: the text starts on the next page, numbered 1 (the
   -- title page counts as 0, so the next page's own count makes it 1).
   -- (A dissertation's first chapter heading already starts a new page.)

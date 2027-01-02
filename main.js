@@ -63,6 +63,7 @@ const PAPER_PROPERTIES = {
   linestretch: 2.5,
   "heading-sizes": ["14pt", "12pt", "12pt"],
   "indent-after-headings": true,
+  "footnote-indent": "hanging",
   margin: { x: "1in", y: "1in" },
 };
 
@@ -145,6 +146,8 @@ function wordSettings(fm) {
     size, stretch, heads,
     marginX: side("x"), marginY: side("y"),
     titlePage: !!fm.title,
+    footnotes: /^(first-line|turabian)$/i.test(String(fm["footnote-indent"] || "")) ? "first-line"
+      : /^aligned$/i.test(String(fm["footnote-indent"] || "")) ? "aligned" : "hanging",
   };
 }
 
@@ -202,8 +205,10 @@ function wordStyles(xml, s) {
     BlockText: para("BlockText", "Block Text", "BodyText",
       `<w:contextualSpacing/><w:spacing w:before="${tw(s.size)}" w:after="${tw(s.size)}" ${single}/><w:ind w:left="720" w:firstLine="0"/>`, ""),
     FootnoteText: para("FootnoteText", "Footnote Text", "Normal",
-      // 2pt smaller, single-spaced, justified, indented as a whole (as in the PDF)
-      `<w:spacing w:after="${tw(0.6 * (s.size - 2))}" ${single}/><w:ind w:left="${tw(s.size - 2)}"/><w:jc w:val="both"/>`,
+      // 2pt smaller, single-spaced, justified; indented as footnote-indent says (as in the PDF)
+      `<w:spacing w:after="${tw(0.6 * (s.size - 2))}" ${single}/>` +
+      ({ hanging: `<w:ind w:left="720" w:hanging="720"/>`, "first-line": `<w:ind w:left="0" w:firstLine="720"/>`,
+         aligned: `<w:ind w:left="${tw(s.size - 2)}"/>` })[s.footnotes] + `<w:jc w:val="both"/>`,
       rPr(s.size - 2)),
     Bibliography: para("Bibliography", "Bibliography", "Normal",
       `<w:spacing w:after="${tw(1.3 * s.size)}" ${single}/><w:ind w:left="720" w:hanging="720"/><w:jc w:val="left"/>`, ""),

@@ -84,6 +84,8 @@ Citing and rendering are split between two tools:
     - 12pt
     - 12pt
   indent-after-headings: true  # false: a section's first paragraph flush left, as in books
+  footnote-indent: hanging     # wrapped lines ½ inch in; first-line: Turabian (first
+                               # line ½ inch in, the rest at the margin); aligned
   margin:                      # PDF only
     x: 1in
     y: 1in
